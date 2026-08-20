@@ -18,9 +18,8 @@ this file has the shape and the reasoning for the shape.
 3. system/03_shot_merging/              selected clips -> cut/prepared, then merged into one or more sequences
                                          (also: full-video vs. multi-part-series, decided here)
 
-4. system/04_script/                    NEEDS REWORK - should narrate the merged sequence's real
-                                         transcript lines, one beat per shot; currently still writes
-                                         from synopsis.md alone (old design)
+4. system/04_script/                    narrates the merged sequence's real transcript lines,
+                                         one beat per shot, validated 1:1 against the shot sequence
 
 5. system/05_voice/                     approved script -> narration audio + word timestamps
 
@@ -40,11 +39,12 @@ editing actually works, and from how this project now works - **you
 figure out what footage you actually have and want to use, edit it into
 shape, and only then write narration that describes what's already been
 cut.** Concretely: `02_shots` and `03_shot_merging` now come before
-`04_script`, not after. If you see something in the repo that still
-assumes the old order (the "Status" notes in `04_script/script.md` and
-`04_script/script_generate.py`'s docstring call this out explicitly),
-that's known, flagged, and not yet fixed - not a bug to silently "fix" by
-reverting toward the old order.
+`04_script`, not after. `04_script` has already been reworked to match
+this order - it reads `03_shot_merging`'s real shot sequence and validates
+narration against it 1:1, rather than writing independently from a
+synopsis. Any script approved before that rework won't validate anymore
+(no `shot:` fields, nothing to check them against) - expected, not a
+regression.
 
 ## Stage dependencies
 
@@ -60,8 +60,8 @@ that runs in parallel with another past stage 1.
 | `01_scrap_movie/movie/` | built, tested against live Wikipedia |
 | `01_scrap_movie/transcript/` | built; embedded-subtitle path tested end-to-end, OpenSubtitles path implemented but untested (no account), Whisper fallback is a stub |
 | `02_shots/` | built, tested with synthetic transcript+movie data; purely manual selection, no auto-suggestion yet |
-| `03_shot_merging/` | design doc only, no code |
-| `04_script/` | code exists and works, but reflects the OLD (pre-pivot) design - needs rework, see its own `script.md` |
+| `03_shot_merging/` | built and tested (synthetic clips, verified merge order/timing) - "full" mode only, multi-part deferred |
+| `04_script/` | reworked and tested (synthetic data) - narrates the real shot sequence, one beat per shot, validated 1:1 |
 | `05_voice/` | built and moved (`tts_generate.py`) - core alignment logic unit-tested, live ElevenLabs call untested (no API key) |
 | `06_video_editing/joining/`, `/merging/`, `/effects/` | design docs only, no code |
 | `06_video_editing/captions/` | built and moved (`caption_build.py`) - tested end-to-end including real ffmpeg/libass rendering |

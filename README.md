@@ -84,8 +84,8 @@ for what each later stage will need as it gets built.
 | `01_scrap_movie/movie/` | [movie.md](system/01_scrap_movie/movie/movie.md) | movie title → `synopsis.md` (Wikipedia plot text) |
 | `01_scrap_movie/transcript/` | [transcript.md](system/01_scrap_movie/transcript/transcript.md) | a movie file you supply → `transcript.json` (timestamped dialogue) |
 | `02_shots/` | [shots.md](system/02_shots/shots.md) | `transcript.json` → selected, cut clips (manual review + selection) |
-| `03_shot_merging/` | [shot_merging.md](system/03_shot_merging/shot_merging.md) | *design doc only* - cut/prepare shots then merge into one or more sequences; also decides full video vs. multi-part series |
-| `04_script/` | [script.md](system/04_script/script.md) | *needs rework* - writes narration, but still from synopsis alone rather than the assembled sequence |
+| `03_shot_merging/` | [shot_merging.md](system/03_shot_merging/shot_merging.md) | cut/prepare shots then merge into one sequence (full mode - multi-part deferred) |
+| `04_script/` | [script.md](system/04_script/script.md) | merged shot sequence + synopsis → `script.md`, one beat per shot, validated 1:1 |
 | `05_voice/` | [voice.md](system/05_voice/voice.md) | approved `script.md` → `narration.mp3` + word timestamps |
 | `06_video_editing/` | [video_editing.md](system/06_video_editing/video_editing.md) | `joining/`/`merging/`/`effects/` not built; `captions/` built and tested |
 | `07_export/` | *not built yet* | final render → per-platform variants |

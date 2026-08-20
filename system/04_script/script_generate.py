@@ -1,27 +1,27 @@
 #!/usr/bin/env python3
 """
-Synopsis -> narration script flow, currently living in stage 4
-(system/04_script/) after the pipeline's shot-selection-first pivot - see
-pipeline.md at the project root for the full current order, and this
-folder's script.md for this stage's specific status.
+Edited shot sequence -> narration script flow, stage 4 of the recap
+pipeline (system/04_script/) - see pipeline.md at the project root for the
+full current order, and this folder's script.md for this stage's status.
 
-*** NEEDS REWORK, NOT YET DONE: *** this script's logic still reflects the
-OLD pipeline order (synopsis -> independent script, written before any
-footage existed). In the CURRENT order, shots get picked and assembled
-first (system/02_shots/, system/03_shot_merging/) - so this stage's real job now
-is writing narration that matches the ALREADY-EDITED shot sequence, not
-writing blind from a synopsis alone. The synopsis-only prompt/flow below
-still runs and still works exactly as before; it just isn't reading the
-edited-sequence input it eventually should. See script.md's "Status" note.
+Reworked from an earlier version that generated narration independently
+from just a synopsis, before any footage existed. Now: reads
+data/<slug>/shot_merging/merge_spec.json (from system/03_shot_merging/) -
+the real, ordered sequence of shots, each with its actual transcript line
+- plus data/<slug>/synopsis.md for background context, and writes exactly
+one beat of narration per shot, in order, so the narration always
+describes footage that's already been cut rather than being written blind.
 
-Usage (unchanged for now):
+Usage:
     python3 system/04_script/script_generate.py <slug>
 
-Reads data/<slug>/synopsis.md (see system/01_scrap_movie/movie/synopsis_fetch.py),
-fills it into script_generation_prompt.md (right here in this folder), and produces
-data/<slug>/script.md - a beat-structured narration script. See the prompt
+Fills script_generation_prompt.md (right here in this folder) with the
+synopsis plus the ordered shot lines, and produces data/<slug>/script.md -
+a beat-structured narration script, one beat per shot. See the prompt
 file's "Output format" section for the exact shape everything downstream
-(the voice stage, captions) expects.
+(the voice stage, captions) expects - notably each beat's `shot:` field,
+which this script validates against the real shot sequence before letting
+you approve it (see validate_against_shots()).
 
 Two ways this actually calls an LLM:
 
@@ -64,9 +64,9 @@ MIN_WORDS, MAX_WORDS = 80, 320  # generous bounds around the prompt's 120-220 ta
 
 # duration_hint's capture is deliberately line-scoped (`(.*?)\s*\n`, not the
 # old `(.*?)\s*(?=\n##\s*Beat|\Z)`) so it can't swallow the optional
-# keywords line that may follow it - with DOTALL on, a non-greedy capture
-# that's only bounded by "next Beat header or end of string" would keep
-# consuming through keywords: too, since nothing stops it sooner. Bounding
+# keywords/shot lines that may follow it - with DOTALL on, a non-greedy
+# capture that's only bounded by "next Beat header or end of string" would
+# keep consuming through them too, since nothing stops it sooner. Bounding
 # it to "up to the next newline" fixes that regardless of what comes after.
 BEAT_RE = re.compile(
     r"^##\s*Beat\s+(\d+)\s*\n"
@@ -74,6 +74,7 @@ BEAT_RE = re.compile(
     r"scene:\s*(.*?)\s*\n"
     r"duration_hint:\s*(.*?)\s*\n"
     r"(?:keywords:\s*(.*?)\s*\n)?"
+    r"(?:shot:\s*(\d+)\s*\n)?"
     r"(?=\s*(?:\n##\s*Beat|\Z))",
     re.MULTILINE | re.DOTALL,
 )
@@ -89,14 +90,18 @@ class Beat:
     narration: str
     scene: str
     duration_hint: str
-    keywords: list[str]  # LEGACY from the old script-first pipeline order (was meant for matching a beat against a transcript to find footage) - not used by anything in the current shots-first order; kept parseable so old script.md files don't break, not actively useful right now
+    keywords: list[str]  # LEGACY from the old script-first pipeline order (was meant for matching a beat against a transcript to find footage) - superseded by `shot`, kept parseable so old script.md files don't break
+    shot: int | None  # which shot (system/03_shot_merging/'s merge_spec.json position) this beat narrates - the real footage-first correspondence; None only for scripts written before this field existed
 
 
 def parse_script(text: str) -> list[Beat]:
     """Parses script.md's `## Beat N / narration: / scene: / duration_hint:
-    / keywords:` shape (see script_generation_prompt.md's
-    Output format). `keywords:` is optional - older script.md files
-    written before it existed still parse fine, just with an empty list.
+    / keywords: / shot:` shape (see script_generation_prompt.md's Output
+    format). `keywords:` and `shot:` are both optional in the regex itself
+    - older script.md files written before either existed still parse,
+    just with `keywords=[]`/`shot=None` - but see validate_against_shots()
+    for the real check that `shot:` actually matches the footage once a
+    shot sequence exists to check against.
     Raises ScriptParseError with a specific reason rather than silently
     returning an empty/partial list - downstream steps depend on this being
     right, so a confusing regex miss should fail loudly here, not surface as
@@ -109,7 +114,7 @@ def parse_script(text: str) -> list[Beat]:
             "format in script_generation_prompt.md's Output format section."
         )
     beats = []
-    for num_str, narration, scene, duration_hint, keywords_raw in matches:
+    for num_str, narration, scene, duration_hint, keywords_raw, shot_raw in matches:
         narration = " ".join(narration.split())
         if not narration:
             raise ScriptParseError(f"Beat {num_str} has an empty narration line.")
@@ -120,24 +125,74 @@ def parse_script(text: str) -> list[Beat]:
             scene=" ".join(scene.split()),
             duration_hint=duration_hint.strip(),
             keywords=keywords,
+            shot=int(shot_raw) if shot_raw else None,
         ))
     beats.sort(key=lambda b: b.number)
     return beats
 
 
+def validate_against_shots(beats: list[Beat], shots: list[dict]) -> None:
+    """Checks that beats correspond 1:1 to the real shot sequence, in
+    order - beat 1 must narrate shot 1, beat 2 shot 2, and so on. Raises
+    ScriptParseError (not a silent warning) on any mismatch: a beat that's
+    about to be voiced over the wrong footage is exactly the kind of thing
+    that should fail loudly here, not surface as a confusing final video."""
+    if len(beats) != len(shots):
+        raise ScriptParseError(
+            f"script.md has {len(beats)} beat(s) but the shot sequence has {len(shots)} shot(s) - "
+            "expected exactly one beat per shot."
+        )
+    for beat, shot in zip(beats, shots):
+        if beat.shot is None:
+            raise ScriptParseError(f"Beat {beat.number} has no 'shot:' field - required to match it to real footage.")
+        if beat.shot != shot["position"]:
+            raise ScriptParseError(
+                f"Beat {beat.number} says 'shot: {beat.shot}' but should be 'shot: {shot['position']}' "
+                f"(beats must narrate shots in order, 1:1)."
+            )
+
+
 LEADING_COMMENT_RE = re.compile(r"\A\s*<!--.*?-->\s*", re.DOTALL)
 
 
-def render_prompt(title: str, synopsis: str) -> str:
-    """Fills the template's {{MOVIE_TITLE}}/{{SYNOPSIS}} placeholders. Strips
-    the template's leading <!-- --> comment first - that block is
-    documentation for whoever edits the template file, not part of the
-    actual prompt, and (before this fix) its own mentions of the
-    placeholder names were getting replaced right along with the real ones.
+def load_merge_spec(slug_dir: Path) -> list[dict]:
+    """Returns the ordered shot list from data/<slug>/shot_merging/merge_spec.json
+    (system/03_shot_merging/) - the real, edited footage this stage narrates.
+    Only "full" mode (one sequence) is supported, matching shot_merging.py's
+    current scope - multi-part would mean picking/looping over sequences,
+    not built since multi-part itself isn't built yet."""
+    merge_spec_path = slug_dir / "shot_merging" / "merge_spec.json"
+    if not merge_spec_path.exists():
+        sys.exit(
+            f"No {merge_spec_path} - run system/03_shot_merging/shot_merging.py "
+            f"{slug_dir.name} first."
+        )
+    merge_spec = json.loads(merge_spec_path.read_text())
+    return merge_spec["sequences"][0]["shots"]
+
+
+def format_shot_lines(shots: list[dict]) -> str:
+    """Renders the ordered shot list into the prompt's {{SHOT_LINES}} block -
+    one line per shot, in order, so the LLM sees exactly what it's narrating."""
+    return "\n".join(f'Shot {shot["position"]}: "{shot["transcript_line"]["text"]}"' for shot in shots)
+
+
+def render_prompt(title: str, synopsis: str, shots: list[dict]) -> str:
+    """Fills the template's {{MOVIE_TITLE}}/{{SYNOPSIS}}/{{SHOT_LINES}}
+    placeholders. Strips the template's leading <!-- --> comment first -
+    that block is documentation for whoever edits the template file, not
+    part of the actual prompt, and (before this fix, in an earlier version
+    of this function) its own mentions of the placeholder names were
+    getting replaced right along with the real ones.
     """
     template = PROMPT_TEMPLATE_PATH.read_text(encoding="utf-8")
     template = LEADING_COMMENT_RE.sub("", template, count=1)
-    return template.replace("{{MOVIE_TITLE}}", title).replace("{{SYNOPSIS}}", synopsis.strip())
+    return (
+        template
+        .replace("{{MOVIE_TITLE}}", title)
+        .replace("{{SYNOPSIS}}", synopsis.strip())
+        .replace("{{SHOT_LINES}}", format_shot_lines(shots))
+    )
 
 
 def title_from_slug(slug_dir: Path) -> str:
@@ -184,13 +239,28 @@ def warn_on_pacing(beats: list[Beat]) -> None:
               "at ~150 wpm spoken that's roughly outside the 45-90s target, check pacing.")
 
 
+def parse_and_validate(slug_dir: Path, script_path: Path) -> tuple[list[Beat], list[dict]]:
+    """Shared by --validate and --approve: parse script.md and check it
+    against the real shot sequence, turning any ScriptParseError into a
+    clean sys.exit() instead of a raw traceback - this is a normal,
+    expected failure mode (a hand-edited or model-generated script not
+    matching the footage), not a bug to crash on."""
+    try:
+        beats = parse_script(script_path.read_text(encoding="utf-8"))
+        shots = load_merge_spec(slug_dir)
+        validate_against_shots(beats, shots)
+    except ScriptParseError as e:
+        sys.exit(f"script.md doesn't match the shot sequence: {e}")
+    return beats, shots
+
+
 def cmd_validate(slug_dir: Path) -> None:
     script_path = slug_dir / "script.md"
     if not script_path.exists():
         sys.exit(f"No script.md in {slug_dir} yet.")
-    beats = parse_script(script_path.read_text(encoding="utf-8"))
+    beats, shots = parse_and_validate(slug_dir, script_path)
     warn_on_pacing(beats)
-    print("Shape looks good - each beat has narration/scene/duration_hint." )
+    print(f"Shape looks good - {len(beats)} beat(s), each matching its shot 1:1, in order.")
     print(f"Approve with: python3 system/04_script/script_generate.py {slug_dir.name} --approve")
 
 
@@ -198,11 +268,11 @@ def cmd_approve(slug_dir: Path) -> None:
     script_path = slug_dir / "script.md"
     if not script_path.exists():
         sys.exit(f"No script.md in {slug_dir} yet.")
-    parse_script(script_path.read_text(encoding="utf-8"))  # re-validate before approving
+    parse_and_validate(slug_dir, script_path)  # re-validate before approving
     status_path = slug_dir / "script_status.json"
     status_path.write_text(json.dumps({"status": "approved", "approved_at": time.strftime("%Y-%m-%dT%H:%M:%S")}, indent=2) + "\n")
     print(f"Approved -> {status_path}")
-    print("Ready for the next stage (system/05_voice/) - though see this file's top-of-file note: that stage should really be reading an edited shot sequence, not just this script, once the rework happens.")
+    print("Ready for the next stage (system/05_voice/).")
 
 
 def cmd_generate(slug_dir: Path, force: bool) -> None:
@@ -210,12 +280,14 @@ def cmd_generate(slug_dir: Path, force: bool) -> None:
     if not synopsis_path.exists():
         sys.exit(f"No synopsis.md in {slug_dir} - run system/01_scrap_movie/movie/synopsis_fetch.py first.")
 
+    shots = load_merge_spec(slug_dir)
+
     script_path = slug_dir / "script.md"
     if script_path.exists() and not force:
         sys.exit(f"{script_path} already exists. Pass --force to overwrite (this clears any approval).")
 
     title = title_from_slug(slug_dir)
-    prompt = render_prompt(title, synopsis_path.read_text(encoding="utf-8"))
+    prompt = render_prompt(title, synopsis_path.read_text(encoding="utf-8"), shots)
 
     if LLM_CONFIG_PATH.exists():
         config = json.loads(LLM_CONFIG_PATH.read_text())
@@ -223,13 +295,14 @@ def cmd_generate(slug_dir: Path, force: bool) -> None:
         raw = generate_via_api(prompt, config)
         try:
             beats = parse_script(raw)
+            validate_against_shots(beats, shots)
         except ScriptParseError as e:
             prompt_path = slug_dir / "script_prompt.md"
             raw_path = slug_dir / "script_raw_response.txt"
             raw_path.write_text(raw, encoding="utf-8")
             prompt_path.write_text(prompt, encoding="utf-8")
             sys.exit(
-                f"Model response didn't parse: {e}\n"
+                f"Model response didn't parse/match the shot sequence: {e}\n"
                 f"Saved the raw response to {raw_path} and the prompt to {prompt_path} for inspection."
             )
         script_path.write_text(raw.strip() + "\n", encoding="utf-8")
