@@ -1,0 +1,31 @@
+# runtime data - regenerated automatically as the pipeline runs, never commit
+# someone else's movie recaps / your own working state / actual movie files
+data/
+uploaded/
+raw_footage_library/
+system/01_scrap_movie/movie/movies.txt
+.pipeline_status.json
+
+# per-movie working files that can end up outside data/ during manual steps
+*.mp4
+*.mkv
+*.avi
+*.mov
+*.webm
+*.mp3
+*.wav
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# editor / OS cruft
+.DS_Store
+.vscode/
+
+# local Claude Code session config - not shared team config, just this
+# machine's permission grants.
+.claude/settings.json
+.claude/settings.local.json
