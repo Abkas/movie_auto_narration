@@ -1,0 +1,25 @@
+# Nothing Python-level is required yet beyond the standard library.
+# synopsis_fetch.py, archive_download.py, script_generate.py (unless
+# llm.json is configured), tts_generate.py, and caption_build.py all talk
+# to Wikipedia/archive.org/ElevenLabs over plain HTTP via urllib and use
+# system ffmpeg/ffprobe for anything video/audio-shaped - no SDK required
+# for any of that.
+
+# System tool (not pip-installable into this list, just noting it here):
+# yt-dlp - only needed if you use system/01_scrap_movie/movie/archive_download.py
+# to pull a public-domain film from archive.org. Not needed if you always
+# supply your own movie files into raw_footage_library/ by hand.
+
+# Uncomment if you configure ~/.config/movie-narration-generator/llm.json
+# to call an LLM API directly from script_generate.py instead of pasting
+# its prompt into Claude Code by hand:
+# anthropic
+# openai
+
+# Needed once system/03_shots/ grows real crop-detection (adapted from the
+# sister project video_astrellee_generator/scripts/pipeline.py):
+# numpy
+# Pillow
+
+# Needed once upload/ scripts are built - both platforms' upload APIs are
+# plain REST, no SDK required.

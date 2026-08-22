@@ -6,6 +6,9 @@ raw_footage_library/
 system/01_scrap_movie/movie/movies.txt
 .pipeline_status.json
 
+# real API keys - see system/shared/credentials.py / .env.example
+.env
+
 # per-movie working files that can end up outside data/ during manual steps
 *.mp4
 *.mkv
