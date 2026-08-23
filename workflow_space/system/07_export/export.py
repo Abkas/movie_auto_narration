@@ -119,16 +119,23 @@ def main():
     if not movie_dir.exists():
         sys.exit(f"No such directory: {movie_dir}")
 
+    # A slug can itself contain "/" (e.g. a sandbox slug like "test/oldboy",
+    # data/test/oldboy/) - fine for building paths, but not for a flat
+    # filename component, where a bare "/" would silently create an
+    # unwanted nested folder instead of a single file - see the same fix
+    # in ../06_video_editing/compose_final.py.
+    flat_slug = args.slug.replace("/", "_")
+
     if args.part:
         slug_dir = movie_dir / "parts" / f"part_{args.part}"
         if not slug_dir.exists():
             sys.exit(f"No such directory: {slug_dir} - run system/02_script/split_into_parts.py {args.slug} first.")
         label = f"{args.slug} --part {args.part}"
-        master_name = f"{args.slug}_part{args.part}_master.mp4"
+        master_name = f"{flat_slug}_part{args.part}_master.mp4"
     else:
         slug_dir = movie_dir
         label = args.slug
-        master_name = f"{args.slug}_master.mp4"
+        master_name = f"{flat_slug}_master.mp4"
 
     exports_dir = export(slug_dir, master_name, label)
     print(f"Done -> {exports_dir}")

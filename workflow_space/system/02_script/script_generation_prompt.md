@@ -10,9 +10,12 @@ each of which DOES become its own video; system/03_shots/ matches footage
 to each part's beats.
 
 system/02_script/script_generate.py fills in {{MOVIE_TITLE}}, {{SYNOPSIS}},
-and {{TRANSCRIPT_LINES}}, and sends the result to an LLM (or - if you're
-generating the script by hand in Claude Code instead of via an API call -
-this is the exact prompt to paste in yourself).
+{{TRANSCRIPT_LINES}}, and {{STYLE}} (from `--style <name>`, reading
+`system/02_script/styles/<name>.md` - see `styles/README.md` for what's
+available), and sends the result to an LLM (or - if you're generating the
+script by hand in Claude Code instead of via an API call - this is the
+exact prompt to paste in yourself, with a style file's content pasted in
+for {{STYLE}}).
 
 Output format is deliberately fixed (see "Output format" below) because
 everything downstream parses script.md by this exact shape:
@@ -54,6 +57,10 @@ real moments:**
 
 {{TRANSCRIPT_LINES}}
 
+## Style
+
+{{STYLE}}
+
 ## Writing rules
 
 - **Understand the movie before you write a word.** Use the synopsis for
@@ -65,10 +72,11 @@ real moments:**
   length the story actually needs; a later step splits this into parts, so
   don't pre-compress by skipping things that matter.
 - **Decide the story you're telling, not just the order events occur in.**
-  A cold open with a striking later moment, then backing up, is often
-  stronger than strict chronological order - you're free to reorder beats
-  for effect. The final video's shot order follows your beat order
-  exactly, whatever order you choose.
+  Follow the Style section above for the specific structure/tone to use -
+  it may call for reordering beats (a cold open with a later moment, then
+  backing up) rather than strict chronological order. The final video's
+  shot order follows your beat order exactly, whatever order the style
+  calls for.
 - **Every beat describing a specific moment needs a `grounding:` quote** -
   a short phrase copied (or very closely paraphrased) from one of the
   transcript lines above, so that exact moment can be found and cut later.

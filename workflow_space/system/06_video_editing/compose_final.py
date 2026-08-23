@@ -18,7 +18,8 @@ merged, and retimed footage.
 Chains:
   1. joining/joining.py    - retime each shot to its narration beat's window
   2. merging/merging.py    - mux narration.mp3 on as the sole audio track
-  3. effects/effects.py    - cover-fit scale/crop to a 1080x1920 canvas
+  3. effects/effects.py    - letterboxed (contain-fit) scale/pad to a
+     1080x1920 canvas by default - see effects.py's own docstring for why
   4. captions/caption_build.py's burn_captions() - word-synced captions,
      burned in last, on top of everything else (see captions.md)
 
@@ -50,7 +51,7 @@ from effects import apply_effects, DEFAULT_WIDTH, DEFAULT_HEIGHT  # noqa: E402
 from caption_build import build_captions_ass, burn_captions  # noqa: E402
 
 
-def compose(slug_dir: Path, width: int, height: int, watermark_text: str, master_name: str, label: str) -> Path:
+def compose(slug_dir: Path, width: int, height: int, watermark_text: str, master_name: str, label: str, fit: str = "contain") -> Path:
     master_path = slug_dir / master_name
     if master_path.exists():
         sys.exit(f"{master_path} already exists - delete it first if you want to re-render.")
@@ -62,7 +63,7 @@ def compose(slug_dir: Path, width: int, height: int, watermark_text: str, master
     mix(slug_dir, label)
 
     print("=== effects ===")
-    effects_path = apply_effects(slug_dir, width, height, watermark_text, label)
+    effects_path = apply_effects(slug_dir, width, height, watermark_text, label, fit)
 
     print("=== captions ===")
     ass_path = slug_dir / "captions.ass"
@@ -80,24 +81,32 @@ def main():
     parser.add_argument("--width", type=int, default=DEFAULT_WIDTH)
     parser.add_argument("--height", type=int, default=DEFAULT_HEIGHT)
     parser.add_argument("--watermark-text", default="", help="if given, burns a small translucent corner text watermark; omit for none")
+    parser.add_argument("--fit", choices=["contain", "cover"], default="contain",
+                         help="contain (default) = letterboxed, nothing cropped; cover = old crop-to-fill behavior")
     args = parser.parse_args()
 
     movie_dir = DATA_DIR / args.slug
     if not movie_dir.exists():
         sys.exit(f"No such directory: {movie_dir}")
 
+    # A slug can itself contain "/" (e.g. a sandbox slug like "test/oldboy",
+    # data/test/oldboy/) - fine for building paths, but not for a flat
+    # filename component, where a bare "/" would silently create an
+    # unwanted nested folder instead of a single file.
+    flat_slug = args.slug.replace("/", "_")
+
     if args.part:
         slug_dir = movie_dir / "parts" / f"part_{args.part}"
         if not slug_dir.exists():
             sys.exit(f"No such directory: {slug_dir} - run system/02_script/split_into_parts.py {args.slug} first.")
         label = f"{args.slug} --part {args.part}"
-        master_name = f"{args.slug}_part{args.part}_master.mp4"
+        master_name = f"{flat_slug}_part{args.part}_master.mp4"
     else:
         slug_dir = movie_dir
         label = args.slug
-        master_name = f"{args.slug}_master.mp4"
+        master_name = f"{flat_slug}_master.mp4"
 
-    master_path = compose(slug_dir, args.width, args.height, args.watermark_text, master_name, label)
+    master_path = compose(slug_dir, args.width, args.height, args.watermark_text, master_name, label, args.fit)
     print(f"\nDone -> {master_path}")
 
 

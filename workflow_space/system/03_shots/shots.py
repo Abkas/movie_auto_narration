@@ -37,9 +37,16 @@ Usage:
 
 For each beat's selected line, cuts a clip directly from the movie file -
 no raw/staging copy of the movie gets made, just the small clip itself,
-straight from the file you already have. Clip length defaults to that
-line's own spoken duration plus a little lead-in/lead-out padding; override
-per-beat with the `index:seconds` syntax in beat_shots.txt.
+straight from the file you already have. If this part's narration has
+already been generated (system/05_voice/ - only needs script.md approved,
+can run before this stage, see pipeline.md), each clip is cut to that
+beat's REAL spoken duration, pulling in whatever the movie shows next
+rather than just the matched line's own (usually much shorter) span - this
+is what keeps system/06_video_editing/joining/ from having to
+freeze-frame a too-short clip to fill the beat. Otherwise it falls back to
+that line's own spoken duration plus a little lead-in/lead-out padding.
+Either way, override per-beat with the `index:seconds` syntax in
+beat_shots.txt.
 
 Saves, in beat order (order matters - system/04_shot_merging/ assembles
 these in the order they're listed here, which is the narration's own
@@ -260,6 +267,23 @@ def load_beat_selections(work_dir: Path, beats: list[Beat], line_count: int) -> 
     return selections
 
 
+def load_beat_target_durations(work_dir: Path) -> dict[int, float]:
+    # If this part's narration has already been generated (system/05_voice/ -
+    # only needs script.md approval, not shots, so it's fine for it to run
+    # first, see pipeline.md), narration_timestamps.json has each beat's REAL
+    # spoken duration. Cutting each clip to that length up front means
+    # joining.py rarely has to freeze-extend a too-short clip to fill a
+    # beat's narration window - it can just pull real, continuing footage
+    # instead of a frozen last frame. Returns {} if voice hasn't run yet for
+    # this part, in which case cmd_cut falls back to the old line-padded
+    # window and joining.py's freeze-extend remains the safety net.
+    timestamps_path = work_dir / "narration_timestamps.json"
+    if not timestamps_path.exists():
+        return {}
+    data = json.loads(timestamps_path.read_text())
+    return {b["number"]: b["end"] - b["start"] for b in data.get("beats", [])}
+
+
 def movie_duration(path: Path) -> float:
     result = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration",
@@ -269,10 +293,24 @@ def movie_duration(path: Path) -> float:
     return float(result.stdout.strip())
 
 
-def compute_clip_window(line: dict, override_seconds: float | None, total_duration: float) -> tuple[float, float]:
+def compute_clip_window(
+    line: dict, override_seconds: float | None, total_duration: float, target_duration: float | None = None,
+) -> tuple[float, float]:
     start = max(0.0, line["start"] - DEFAULT_PAD_SECONDS)
     if override_seconds is not None:
+        # An explicit beat_shots.txt override always wins - a human said so.
         end = start + override_seconds
+    elif target_duration is not None:
+        # Cut real, continuing footage out to the beat's actual spoken
+        # length instead of just the matched line's own (usually much
+        # shorter) span - see load_beat_target_durations(). This can run
+        # past the matched line into whatever the source movie shows next,
+        # same scene or not; that's still real motion, and preferable to
+        # joining.py freeze-framing a static image to fill the gap. Never
+        # shrink below the line's own natural length, in case the estimate
+        # somehow comes in under it.
+        natural_end = line["end"] + DEFAULT_PAD_SECONDS
+        end = max(natural_end, start + target_duration)
     else:
         end = line["end"] + DEFAULT_PAD_SECONDS
     return start, min(total_duration, end)
@@ -319,6 +357,13 @@ def cmd_cut(work_dir: Path, movie_dir: Path, movie_slug: str, label: str, explic
     print(f"Movie file: {movie_path}")
     total_duration = movie_duration(movie_path)
 
+    target_durations = load_beat_target_durations(work_dir)
+    if target_durations:
+        print(f"Found narration_timestamps.json - cutting clips to each beat's real spoken length.")
+    else:
+        print("No narration_timestamps.json yet (run system/05_voice/ first for duration-matched clips) - "
+              "falling back to line-padded clip windows.")
+
     shots_dir = work_dir / "shots"
     shots_dir.mkdir(exist_ok=True)
 
@@ -327,7 +372,7 @@ def cmd_cut(work_dir: Path, movie_dir: Path, movie_slug: str, label: str, explic
     for beat, (index, override_seconds) in zip(beats, selections):
         position = beat.number
         line = lines[index]
-        start, end = compute_clip_window(line, override_seconds, total_duration)
+        start, end = compute_clip_window(line, override_seconds, total_duration, target_durations.get(beat.number))
         clip_path = shots_dir / f"shot_{position:03d}.mp4"
         cut_clip(movie_path, start, end, clip_path)
 

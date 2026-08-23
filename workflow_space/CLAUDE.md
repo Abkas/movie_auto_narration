@@ -84,8 +84,10 @@ enough other files that changing them means updating all dependents:
   rather than inventing a new one, so the same real moment gets found and
   re-cut. `shot:` is never written by `system/02_script/` (no footage
   exists yet at that stage) - it only ever shows up on a script approved
-  under the previous footage-first order. Full detail:
-  `system/02_script/script.md`.
+  under the previous footage-first order. Which narrative structure/tone
+  a script gets written in is a separate, swappable concern from this
+  format - see `system/02_script/styles/` (a style changes ordering/voice,
+  never the beat shape above). Full detail: `system/02_script/script.md`.
 - **`transcript.json`** (`{"source", "lines": [{"text", "start", "end"}]}`)
   - built by `system/01_scrap_movie/transcript/transcript.py`, consumed by
   both `system/02_script/` (full transcript, for understanding + grounding)

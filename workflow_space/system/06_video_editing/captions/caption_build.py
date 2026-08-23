@@ -125,7 +125,15 @@ def build_captions_ass_content(
     outline = max(2, fontsize // 10)
     shadow = 0
     margin_lr = round(canvas_w * margin_lr_frac)
-    margin_v = round(canvas_h * bottom_frac)
+    # Alignment below is 2 (bottom-center) - under libass, MarginV for a
+    # bottom-anchored alignment is the gap from the BOTTOM edge upward, not
+    # a distance down from the top. bottom_frac is meant as "how far down
+    # the canvas the caption sits" (0.72 -> lower third), so it has to be
+    # inverted here before it's usable as that margin - passing it through
+    # directly (the original bug) pinned captions near the TOP of the frame
+    # instead, since a large MarginV pushes the bottom-anchored text further
+    # UP from the bottom edge.
+    margin_v = round(canvas_h * (1 - bottom_frac))
 
     chunks = group_into_chunks(words)
     events: list[str] = []

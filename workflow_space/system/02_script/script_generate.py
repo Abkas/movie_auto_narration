@@ -76,6 +76,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent.parent  # system/02_script/ -> system/ -> project root
 DATA_DIR = ROOT / "data"
 PROMPT_TEMPLATE_PATH = Path(__file__).resolve().parent / "script_generation_prompt.md"
+STYLES_DIR = Path(__file__).resolve().parent / "styles"
+DEFAULT_STYLE = "cold_open_rewind"
 LLM_CONFIG_PATH = Path.home() / ".config" / "movie-narration-generator" / "llm.json"
 
 # credentials.py lives in system/shared/, not next to this file - same
@@ -205,13 +207,26 @@ def format_transcript_lines(lines: list[dict]) -> str:
     return "\n".join(f'{i}: {line["start"]:.1f}-{line["end"]:.1f}: "{line["text"]}"' for i, line in enumerate(lines))
 
 
-def render_prompt(title: str, synopsis: str, transcript_lines: list[dict]) -> str:
-    """Fills the template's {{MOVIE_TITLE}}/{{SYNOPSIS}}/{{TRANSCRIPT_LINES}}
-    placeholders. Strips the template's leading <!-- --> comment first -
-    that block is documentation for whoever edits the template file, not
-    part of the actual prompt, and (before this fix, in an earlier version
-    of this function) its own mentions of the placeholder names were
-    getting replaced right along with the real ones.
+def load_style(name: str) -> str:
+    """Reads system/02_script/styles/<name>.md for the {{STYLE}}
+    placeholder - see styles/README.md for what's available and how to add
+    one. A style file may carry its own leading "Status:"/doc framing
+    (e.g. cold_open_rewind.md's header) - that's fine to hand the LLM
+    as-is, it reads as extra context, not noise."""
+    style_path = STYLES_DIR / f"{name}.md"
+    if not style_path.exists():
+        available = ", ".join(sorted(p.stem for p in STYLES_DIR.glob("*.md") if p.stem != "README"))
+        sys.exit(f"No such style: {style_path}. Available: {available or '(none found)'}")
+    return style_path.read_text(encoding="utf-8").strip()
+
+
+def render_prompt(title: str, synopsis: str, transcript_lines: list[dict], style: str) -> str:
+    """Fills the template's {{MOVIE_TITLE}}/{{SYNOPSIS}}/{{TRANSCRIPT_LINES}}/
+    {{STYLE}} placeholders. Strips the template's leading <!-- --> comment
+    first - that block is documentation for whoever edits the template
+    file, not part of the actual prompt, and (before this fix, in an
+    earlier version of this function) its own mentions of the placeholder
+    names were getting replaced right along with the real ones.
     """
     template = PROMPT_TEMPLATE_PATH.read_text(encoding="utf-8")
     template = LEADING_COMMENT_RE.sub("", template, count=1)
@@ -220,6 +235,7 @@ def render_prompt(title: str, synopsis: str, transcript_lines: list[dict]) -> st
         .replace("{{MOVIE_TITLE}}", title)
         .replace("{{SYNOPSIS}}", synopsis.strip())
         .replace("{{TRANSCRIPT_LINES}}", format_transcript_lines(transcript_lines))
+        .replace("{{STYLE}}", style)
     )
 
 
@@ -316,7 +332,7 @@ def cmd_approve(work_dir: Path, label: str, is_master: bool) -> None:
         print("Ready for the next stage (system/03_shots/) to match and cut real footage for each beat.")
 
 
-def cmd_generate(slug_dir: Path, force: bool) -> None:
+def cmd_generate(slug_dir: Path, force: bool, style: str) -> None:
     synopsis_path = slug_dir / "synopsis.md"
     if not synopsis_path.exists():
         sys.exit(f"No synopsis.md in {slug_dir} - run system/01_scrap_movie/movie/synopsis_fetch.py first.")
@@ -332,7 +348,9 @@ def cmd_generate(slug_dir: Path, force: bool) -> None:
         print("deleting parts/ and re-running system/02_script/split_into_parts.py once this is approved.")
 
     title = title_from_slug(slug_dir)
-    prompt = render_prompt(title, synopsis_path.read_text(encoding="utf-8"), transcript_lines)
+    style_content = load_style(style)
+    print(f"Using style: {style}")
+    prompt = render_prompt(title, synopsis_path.read_text(encoding="utf-8"), transcript_lines, style_content)
 
     api_key = get_secret("LLM_API_KEY", LLM_CONFIG_PATH)
     if api_key:
@@ -377,6 +395,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("slug", help="the data/<slug>/ directory to work on (from synopsis_fetch.py)")
     parser.add_argument("--force", action="store_true", help="overwrite an existing script.md")
+    parser.add_argument("--style", default=DEFAULT_STYLE,
+                         help=f"which system/02_script/styles/<name>.md to write in (default: {DEFAULT_STYLE}) - "
+                              "only used by generation, not --validate/--approve")
     parser.add_argument("--validate", action="store_true", help="check an existing (e.g. hand-pasted) script.md's shape")
     parser.add_argument("--approve", action="store_true", help="mark script.md approved, unlocking downstream steps")
     parser.add_argument("--part", type=int, default=0,
@@ -406,7 +427,7 @@ def main():
     elif args.approve:
         cmd_approve(work_dir, label, is_master=not args.part)
     else:
-        cmd_generate(slug_dir, force=args.force)
+        cmd_generate(slug_dir, force=args.force, style=args.style)
 
 
 if __name__ == "__main__":

@@ -82,10 +82,14 @@ you'd rather keep using those).
 `ELEVENLABS_API_KEY`: sign up at [elevenlabs.io](https://elevenlabs.io),
 then Profile → API Keys. The narrator voice itself (not a secret, so it
 lives in the repo instead) is set in
-[`system/05_voice/voice_profile.json`](system/05_voice/voice_profile.json).
+[`system/05_voice/voice_profile.json`](system/05_voice/voice_profile.json) -
+defaults to ElevenLabs' "Adam" premade voice, swap freely per project.
 
 **3. Script generation needs an LLM**, but not necessarily an API key - see
-[`system/02_script/script.md`](system/02_script/script.md) for the two ways this works.
+[`system/02_script/script.md`](system/02_script/script.md) for the two ways
+this works, and
+[`system/02_script/styles/`](system/02_script/styles/README.md) for the
+reusable narration structures (`--style <name>`) to pick between.
 
 **4. Optional, for the transcript stage:** a free OpenSubtitles.com API key
 for `OPENSUBTITLES_API_KEY` - see
@@ -100,11 +104,11 @@ for what each later stage will need as it gets built.
 |---|---|---|
 | `01_scrap_movie/movie/` | [movie.md](system/01_scrap_movie/movie/movie.md) | movie title → `synopsis.md` (Wikipedia plot text); optionally also → a downloaded public-domain film file, archive.org only |
 | `01_scrap_movie/transcript/` | [transcript.md](system/01_scrap_movie/transcript/transcript.md) | a movie file you supply → `transcript.json` (timestamped dialogue) |
-| `02_script/` | [script.md](system/02_script/script.md) | synopsis + full transcript → the master, whole-movie `script.md`, then `split_into_parts.py` → a `parts/part_N/script.md` series at natural story breaks |
-| `03_shots/` | [shots.md](system/03_shots/shots.md) | a part's approved `script.md` + `transcript.json` → LLM-matched, cut clips, one per beat (`--part N`) |
+| `02_script/` | [script.md](system/02_script/script.md) | synopsis + full transcript + a chosen [style](system/02_script/styles/README.md) → the master, whole-movie `script.md`, then `split_into_parts.py` → a `parts/part_N/script.md` series at natural story breaks |
+| `03_shots/` | [shots.md](system/03_shots/shots.md) | a part's approved `script.md` + `transcript.json` → LLM-matched, cut clips, one per beat, each cut to its beat's real spoken length once voice has run (`--part N`) |
 | `04_shot_merging/` | [shot_merging.md](system/04_shot_merging/shot_merging.md) | cut/prepare a part's shots then merge into one sequence (run once per part via `--part N`) |
 | `05_voice/` | [voice.md](system/05_voice/voice.md) | approved `script.md` → `narration.mp3` + word timestamps |
-| `06_video_editing/` | [video_editing.md](system/06_video_editing/video_editing.md) | `joining/`/`merging/`/`effects/`/`captions/` all built and tested → `<slug>_master.mp4` |
+| `06_video_editing/` | [video_editing.md](system/06_video_editing/video_editing.md) | `joining/`/`merging/`/`effects/`/`captions/` all built and tested → `<slug>_master.mp4`, letterboxed (`--fit contain`, the default) onto a 1080x1920 canvas |
 | `07_export/` | [export.md](system/07_export/export.md) | `<slug>_master.mp4` → per-platform export variants + spec check |
 | `upload/` | [upload.md](upload/upload.md) | built, explicit-only by design - posts to Facebook/TikTok, never automatic, never yet run (needs real app review) |
 

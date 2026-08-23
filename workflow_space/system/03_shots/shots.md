@@ -69,11 +69,25 @@ transcript line to two beats, but ASR/subtitle transcripts have real
 errors and near-duplicate lines happen - a human pass here is still worth
 it, same as reading over a Wikipedia synopsis or an LLM-drafted script.
 
+## Clip length
+
+Solved after watching real cut footage back and finding most clips were
+getting freeze-framed in `06_video_editing/joining/` to fill out their
+beat's narration window (a beat's spoken line is usually much shorter than
+what the narration ends up saying about that moment). Fix:
+`load_beat_target_durations()` reads that part's own
+`narration_timestamps.json` if `05_voice/` has already run for it (it only
+needs script.md approved, not this stage - see pipeline.md) and cuts each
+clip to the beat's REAL spoken length, pulling in whatever the source
+movie shows next rather than just the matched line's own span - real,
+continuing footage instead of a frozen frame. Falls back to the old
+line-padded window if voice hasn't run yet for that part; `joining.py`'s
+freeze-extend stays as the safety net for whatever mismatch remains (e.g.
+running past the source file's own end, see the-bad-guys-reign-of-chaos
+Part 4's ending beats).
+
 ## Open questions
 
-- **Clip length tuning** - right now it defaults to the transcript line's
-  own spoken duration plus a little padding. Worth revisiting once real
-  footage has actually been cut and watched back.
 - **Multi-line moments** - the matcher can suggest one transcript index
   per beat only; a moment spanning several consecutive transcript lines
   currently needs a manual `index:seconds` override in `beat_shots.txt` to

@@ -1,6 +1,6 @@
 {
-  "voice_id": "JBFqnCBsd6RMkjVDRZzb",
-  "voice_name": "George - Warm, Captivating Storyteller (ElevenLabs premade voice - default narrator, swap freely)",
+  "voice_id": "pNInz6obpgDQGcFmaJgB",
+  "voice_name": "Adam - Dominant, Firm (ElevenLabs premade voice - the standard narrator pick for this recap/documentary style; swap freely)",
   "model_id": "eleven_multilingual_v2",
   "stability": 0.5,
   "similarity_boost": 0.75,

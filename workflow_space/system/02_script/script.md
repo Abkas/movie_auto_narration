@@ -110,6 +110,19 @@ There's no shot-sequence check at `--validate`/`--approve` time anymore -
 that 1:1 beat-to-footage check now happens in `system/03_shots/`, once
 real footage actually exists to check against.
 
+## Styles
+
+`--style <name>` (default: `cold_open_rewind`) picks which
+`system/02_script/styles/<name>.md` file fills the prompt template's
+`{{STYLE}}` placeholder - the reusable narrative structure/tone to write
+in, kept separate from any one movie's content. See
+`styles/README.md` for what's available and how a style gets added (built
+from a real drafted-and-rendered script first, not designed up front).
+This only matters for the LLM-API generation path or for copying the
+filled prompt by hand - if you're drafting `script.md` directly yourself
+(the common case so far, with no `LLM_API_KEY` configured), just read the
+style file yourself before writing and follow its rules.
+
 ## Optional LLM API config
 
 By default, no key is needed - you paste the prompt into a chat yourself.
