@@ -9,6 +9,7 @@ Understand a movie from its synopsis and transcript → write AI narration that 
 [![Python](https://img.shields.io/badge/python-3.8%2B-blue)]()
 [![Status](https://img.shields.io/badge/status-in%20development-yellow)]()
 [![Pipeline](https://img.shields.io/badge/pipeline-narration--first-orange)]()
+[![Format](https://img.shields.io/badge/format-9%3A16%20letterboxed-9cf)]()
 [![License](https://img.shields.io/badge/license-private-lightgrey)]()
 
 </div>
@@ -44,6 +45,27 @@ cut to fit the narration, not the other way around. See
 [`pipeline.md`](pipeline.md) for the full reasoning behind this (including
 why this is the *second* pivot, not the first).
 
+## Highlights
+
+- **Narration-first** - the whole movie gets understood (synopsis +
+  full transcript) before a single clip is picked; footage is matched and
+  cut to fit an already-decided narration, never the reverse.
+- **Multi-part series** - one whole-movie master narration splits into a
+  natural-break `Part 1, Part 2, ...` series, each independently rendered,
+  with in-story recap beats linking them.
+- **Pluggable narration styles** - swappable narrative structures in
+  [`system/02_script/styles/`](system/02_script/styles/README.md) (a
+  non-chronological cold-open-then-rewind hook, a full first-person POV,
+  more to come) picked per project with `--style <name>`.
+- **Every beat grounded in a real quote** - `grounding:` ties each beat to
+  an actual transcript line, so footage-matching never has to guess.
+- **Duration-matched cuts** - once narration audio exists, `03_shots/`
+  cuts each clip to that beat's real spoken length instead of freezing a
+  short clip to pad out the gap.
+- **Letterboxed vertical output** - the full, uncropped movie frame
+  centered on a 1080x1920 canvas by default, not zoomed/cropped to fill
+  the screen and risk cutting off the action a beat is narrating.
+
 ## Setup
 
 **1. Install ffmpeg** as a system tool (needed from the voice stage onward
@@ -58,7 +80,7 @@ for anything touching audio/video):
 
 Confirm it worked: `ffprobe -version` should print something.
 
-**1b. Optional - install `yt-dlp`** if you want
+**2. Optional - install `yt-dlp`** if you want
 [`system/01_scrap_movie/movie/archive_download.py`](system/01_scrap_movie/movie/archive_download.py)
 to pull public-domain films from archive.org for you. Not needed if you
 always supply your own movie files by hand.
@@ -68,7 +90,7 @@ always supply your own movie files by hand.
 | Any (pip) | `pip install yt-dlp` |
 | Arch | `sudo pacman -S yt-dlp` |
 
-**2. Copy `.env.example` to `.env` and fill in your API keys:**
+**3. Copy `.env.example` to `.env` and fill in whichever keys you need:**
 ```
 cp .env.example .env
 ```
@@ -78,22 +100,19 @@ these get loaded (the older per-service `~/.config/movie-narration-generator/
 *.json` files - e.g. `elevenlabs.json` - still work too, as a fallback, if
 you'd rather keep using those).
 
-**Get an ElevenLabs API key** (needed for the voice stage) for
-`ELEVENLABS_API_KEY`: sign up at [elevenlabs.io](https://elevenlabs.io),
-then Profile → API Keys. The narrator voice itself (not a secret, so it
-lives in the repo instead) is set in
+| Key | Needed for | Get it at |
+|---|---|---|
+| `ELEVENLABS_API_KEY` | `05_voice/` (required) | [elevenlabs.io](https://elevenlabs.io) → Profile → API Keys |
+| `LLM_API_KEY` + `LLM_PROVIDER` | `02_script/` (optional - see [script.md](system/02_script/script.md) for the no-key alternative) | Anthropic or OpenAI |
+| `OPENSUBTITLES_API_KEY` (+ username/password) | `01_scrap_movie/transcript/` (optional) | [opensubtitles.com](https://www.opensubtitles.com) |
+
+The narrator voice itself (not a secret, so it lives in the repo instead)
+is set in
 [`system/05_voice/voice_profile.json`](system/05_voice/voice_profile.json) -
 defaults to ElevenLabs' "Adam" premade voice, swap freely per project.
-
-**3. Script generation needs an LLM**, but not necessarily an API key - see
-[`system/02_script/script.md`](system/02_script/script.md) for the two ways
-this works, and
-[`system/02_script/styles/`](system/02_script/styles/README.md) for the
-reusable narration structures (`--style <name>`) to pick between.
-
-**4. Optional, for the transcript stage:** a free OpenSubtitles.com API key
-for `OPENSUBTITLES_API_KEY` - see
-[`system/01_scrap_movie/transcript/transcript.md`](system/01_scrap_movie/transcript/transcript.md).
+Narration structure/tone is a separate choice, made via
+[`system/02_script/styles/`](system/02_script/styles/README.md)
+(`--style <name>`).
 
 Nothing else needs installing yet - see [`requirements.txt`](requirements.txt)
 for what each later stage will need as it gets built.
